@@ -39,92 +39,8 @@ const { useState, useEffect, useCallback, useRef } = React;
 // ============================================================
 // SEED DATA
 // ============================================================
-const SEED_MACHINES = [
-  // ── 6/11 待確認（腿推機、腹肌機尚未確認機器名稱）──
-  { id:'m-leg-press', name:'腿推機（待確認）', pending:true, bodyPart:'legs', form:'', commonErrors:'', safetyNotes:'', primaryMuscles:['股四頭肌','臀大肌','腿後肌'], createdAt:'2026-06-11' },
-  { id:'m-ab',        name:'腹肌機（待確認）', pending:true, bodyPart:'core', form:'', commonErrors:'', safetyNotes:'', primaryMuscles:['腹直肌','腹斜肌'], createdAt:'2026-06-11' },
-  // ── 6/14 正式機器 ──
-  { id:'m-45-leg-press',   name:'45 Degree Leg Press',            chineseName:'45度腿推機',    aliases:[], bodyPart:'legs',   form:'以45度角坐姿，背部貼靠椅背，雙腳與肩同寬放在踏板上，膝蓋方向與腳尖一致，下放時大腿不超過90度，避免骨盆後傾。', commonErrors:'腰部離開椅背、膝蓋內夾、下放過深造成腰椎承壓、鎖死膝關節。', safetyNotes:'確認安全插銷到位再解鎖。不要完全鎖死膝關節。', primaryMuscles:['股四頭肌','臀大肌','腿後肌'], createdAt:'2026-06-14' },
-  { id:'m-g3-pl34-row',    name:'G3-PL34 Seated Row',             chineseName:'坐姿划船機',    aliases:[], bodyPart:'back',   form:'坐直胸部貼靠胸墊，雙手握把拉至腹部，動作起始先收緊肩胛骨，手肘貼近身體兩側。回程緩慢伸展。', commonErrors:'用手臂帶動而非背部起始、身體前後晃動借力、肩膀聳肩。', safetyNotes:'感覺手臂比背部先酸，代表背部未啟動，應降重量確認肌肉感受。', primaryMuscles:['背闊肌','菱形肌','後三角肌'], createdAt:'2026-06-14' },
-  { id:'m-hs-seated-dip',  name:'Hammer Strength Seated Dip',     chineseName:'坐姿三頭下壓',  aliases:[], bodyPart:'arms',   form:'坐姿，手握把手，手肘固定方向向後推，感受三頭肌收縮。下放時肩膀保持穩定。', commonErrors:'肩膀前移代償、手肘外展、未達完全伸直。', safetyNotes:'若有肩膀不適應立即停止。不要用爆發力推。', primaryMuscles:['三頭肌','胸大肌下緣'], createdAt:'2026-06-14' },
-  { id:'m-g3-s45-tricep',  name:'G3-S45 Tricep Extension',        chineseName:'三頭肌伸展機',  aliases:[], bodyPart:'arms',   form:'手肘固定在托墊上，握把從彎曲位置向下伸直，頂部完全收縮停一秒，回程緩慢控制。', commonErrors:'手肘離開托墊、借身體力量、未完全伸直。', safetyNotes:'手肘或右肩有疼痛立即停止。', primaryMuscles:['三頭肌'], createdAt:'2026-06-14' },
-  // ── 6/15 正式機器 ──
-  { id:'m-rs1203-row',     name:'RS-1203 Seated Mid Row',         chineseName:'坐姿中背划船',  aliases:[], bodyPart:'back',   form:'坐直胸部貼靠胸墊，雙手握把拉至腹部，動作以肩胛骨收縮起始，手肘貼近身體。感受背部發力而非手臂。', commonErrors:'手臂先出力（手臂酸代表背部未主導）、身體晃動借力、肩膀聳肩。', safetyNotes:'若手臂比背部先累，降重量確認動作模式。', primaryMuscles:['背闊肌','菱形肌','後三角肌'], createdAt:'2026-06-15' },
-  { id:'m-hs-ab',          name:'Hammer Strength PL-AB Abdominal Oblique Crunch', chineseName:'腹斜肌捲曲機', aliases:[], bodyPart:'core', form:'雙手握住把手，以腹部力量捲曲身體，呼氣時收縮，吸氣時緩慢回程。不靠反彈，全程控制。', commonErrors:'用頸部前傾而非腹部捲曲、回程太快利用反彈、憋氣。', safetyNotes:'頸部不適立即停止。下背有問題者控制範圍動作。', primaryMuscles:['腹直肌','腹斜肌'], createdAt:'2026-06-15' },
-  { id:'m-abs-glute-lift', name:'ABS Company Glute Lift Elite',   chineseName:'臀部上舉機',    aliases:[], bodyPart:'glutes', form:'肩膀靠在墊子上固定，雙腳踩穩，髖部向上推至最高點夾臀停一秒。推程時呼氣，下放時吸氣。', commonErrors:'小腿代償（腳跟抬起用小腿推）、腰部過度伸展、憋氣導致暈眩、未夾臀就下放。', safetyNotes:'推上去吐氣、下來吸氣。暈眩立即停止休息至少2分鐘。小腿感覺比臀部累要調整踩腳位置（腳跟往後移）。', primaryMuscles:['臀大肌','腿後肌'], createdAt:'2026-06-15' },
-  { id:'m-abs-total-glute',name:'ABS Company Total Glute',        chineseName:'臀外展機',      aliases:[], bodyPart:'glutes', form:'坐姿，膝蓋向外推開感受臀部外側收縮，動作頂端停留一秒，緩慢回收，全程控制速度不靠反彈。', commonErrors:'速度過快利用反彈、腰部離開椅背、未感受臀外側發力。', safetyNotes:'髖關節不適時停止。', primaryMuscles:['臀中肌','臀小肌'], createdAt:'2026-06-15' },
-  { id:'m-matrix-tricep',  name:'Matrix Triceps Pressdown',       chineseName:'三頭下壓繩索',  aliases:[], bodyPart:'arms',   form:'站姿，上臂貼緊身體，雙手握繩向下壓至完全伸直，感受三頭肌收縮，緩慢回程。', commonErrors:'手肘離開身體、肩膀聳起前移、借身體晃動。', safetyNotes:'右肩疼痛立即停止或改單手。確認肩膀穩定後再出力。', primaryMuscles:['三頭肌'], createdAt:'2026-06-15' },
-  { id:'m-matrix-chest',   name:'Matrix Chest Press',             chineseName:'胸推機',        aliases:[], bodyPart:'chest',  form:'背部貼靠椅背，握把與胸部同高，推出時完全伸展，回程讓胸肌充分伸展但不過度。', commonErrors:'肩膀前傾、手肘超過肩膀高度、推程過快。', safetyNotes:'肩關節不適時降重量或調整握把高度。', primaryMuscles:['胸大肌','前三角肌','三頭肌'], createdAt:'2026-06-15' },
-];
-
-const SEED_SESSIONS = [
-  { date:'2026-06-11', sets:[
-    {id:'s1-1',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:00:00',setNumber:1},
-    {id:'s1-2',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:05:00',setNumber:2},
-    {id:'s1-3',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:10:00',setNumber:3},
-    {id:'s1-4',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:15:00',setNumber:4},
-    {id:'s1-5',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:25:00',setNumber:1},
-    {id:'s1-6',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:30:00',setNumber:2},
-    {id:'s1-7',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:35:00',setNumber:3},
-    {id:'s1-8',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:40:00',setNumber:4},
-    {id:'s1-9',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:50:00',setNumber:1},
-    {id:'s1-10',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:55:00',setNumber:2},
-    {id:'s1-11',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:00:00',setNumber:3},
-    {id:'s1-12',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:05:00',setNumber:4},
-    {id:'s1-13',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:15:00',setNumber:1},
-    {id:'s1-14',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:20:00',setNumber:2},
-    {id:'s1-15',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:25:00',setNumber:3},
-    {id:'s1-16',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:30:00',setNumber:4},
-    {id:'s1-17',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:40:00',setNumber:1},
-    {id:'s1-18',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:45:00',setNumber:2},
-    {id:'s1-19',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:50:00',setNumber:3},
-    {id:'s1-20',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:55:00',setNumber:4},
-    {id:'s1-21',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:05:00',setNumber:1},
-    {id:'s1-22',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:10:00',setNumber:2},
-    {id:'s1-23',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:15:00',setNumber:3},
-    {id:'s1-24',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:20:00',setNumber:4},
-  ]},
-  { date:'2026-06-14', sets:[
-    {id:'s2-1',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:00:00',setNumber:1},
-    {id:'s2-2',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:05:00',setNumber:2},
-    {id:'s2-3',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:10:00',setNumber:3},
-    {id:'s2-4',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:15:00',setNumber:4},
-    {id:'s2-5',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:20:00',setNumber:5},
-    {id:'s2-6',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:25:00',setNumber:6},
-    {id:'s2-7',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:40:00',setNumber:1},
-    {id:'s2-8',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:45:00',setNumber:2},
-    {id:'s2-9',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:50:00',setNumber:3},
-    {id:'s2-10',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:55:00',setNumber:4},
-    {id:'s2-11',machineId:'m-hs-seated-dip',machineName:'Hammer Strength Seated Dip',weight:10,reps:13,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:10:00',setNumber:1},
-    {id:'s2-12',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:27,reps:8,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:20:00',setNumber:1},
-    {id:'s2-13',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:25.2,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:25:00',setNumber:2},
-    {id:'s2-14',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:25.2,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:30:00',setNumber:3},
-    {id:'s2-15',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:24.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:35:00',setNumber:4},
-  ]},
-  { date:'2026-06-15', sets:[
-    {id:'s3-1',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:39,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:00:00',setNumber:1},
-    {id:'s3-2',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:39,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:05:00',setNumber:2},
-    {id:'s3-3',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:48,reps:10,feedback:'手臂酸代償',aiAnalysis:'手臂比背部先累代表背闊肌未充分啟動。試著在每次拉之前先想「把手肘向後插入口袋」，讓肩胛骨先動，背部才接管力量。建議下組降回39kg確認背部感受。',timestamp:'2026-06-15T09:10:00',setNumber:3},
-    {id:'s3-4',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:48,reps:10,feedback:'手臂酸代償',aiAnalysis:'連續兩組手臂代償，重量目前超過背部控制範圍，下次這台建議從39-42kg開始，穩定感受到背部後再漸進。',timestamp:'2026-06-15T09:15:00',setNumber:4},
-    {id:'s3-5',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:null,reps:15,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:30:00',setNumber:1},
-    {id:'s3-6',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:2.5,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:35:00',setNumber:2},
-    {id:'s3-7',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:2.5,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:40:00',setNumber:3},
-    {id:'s3-8',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:2.5,reps:7,feedback:'力竭',aiAnalysis:'力竭代表腹部已完全刺激到位，今天腹肌訓練質量很好。',timestamp:'2026-06-15T09:45:00',setNumber:4},
-    {id:'s3-9',machineId:'m-abs-glute-lift',machineName:'ABS Company Glute Lift Elite',weight:40,reps:9,feedback:'小腿代償',aiAnalysis:'小腿比臀部先感受到力代表腳踩位置偏低或偏前。試著把腳跟稍微往後移，讓膝蓋在踝關節正上方，推的時候意識集中在「夾臀往上頂」。',timestamp:'2026-06-15T10:00:00',setNumber:1},
-    {id:'s3-10',machineId:'m-abs-glute-lift',machineName:'ABS Company Glute Lift Elite',weight:40,reps:10,feedback:'暈眩',aiAnalysis:'暈眩幾乎都是憋氣造成的。推上去的時候要吐氣，下來的時候吸氣。休息至少90秒再做下組。',timestamp:'2026-06-15T10:05:00',setNumber:2},
-    {id:'s3-11',machineId:'m-abs-glute-lift',machineName:'ABS Company Glute Lift Elite',weight:40,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:12:00',setNumber:3},
-    {id:'s3-12',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:25:00',setNumber:1},
-    {id:'s3-13',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:30:00',setNumber:2},
-    {id:'s3-14',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:85,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:35:00',setNumber:3},
-    {id:'s3-15',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:85,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:40:00',setNumber:4},
-    {id:'s3-16',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:4.5,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:50:00',setNumber:1},
-    {id:'s3-17',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:9,reps:10,feedback:'右肩痛',aiAnalysis:'右肩疼痛是警告訊號，立即降重量。肩膀不穩定時三頭動作容易代償到肩關節。降回4.5kg，確認上臂緊貼身體、肩膀不聳起再繼續。',timestamp:'2026-06-15T10:55:00',setNumber:2},
-    {id:'s3-18',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:4.5,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:00:00',setNumber:3},
-    {id:'s3-19',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:4.5,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:05:00',setNumber:4},
-    {id:'s3-20',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:11,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:15:00',setNumber:1},
-    {id:'s3-21',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:11,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:20:00',setNumber:2},
-  ]},
-];
+const SEED_MACHINES = [];
+const SEED_SESSIONS = [];
 
 // ============================================================
 // CONSTANTS
@@ -1191,6 +1107,47 @@ function SettingsModal({ onClose }) {
               </div>
             </div>
           </div>
+        </div>
+        <div className="border-t border-gray-700 pt-4 space-y-2">
+          <p className="text-xs text-gray-400 mb-2">資料備份</p>
+          <button onClick={()=>{
+            const data = {
+              ft_machines: localStorage.getItem('ft_machines'),
+              ft_sessions: localStorage.getItem('ft_sessions'),
+              ft_settings: localStorage.getItem('ft_settings'),
+              ft_seeded: localStorage.getItem('ft_seeded'),
+              exportedAt: new Date().toISOString()
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `fitness-backup-${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+          }} className="w-full bg-gray-700 hover:bg-gray-600 text-white py-2.5 rounded-xl text-sm font-medium">
+            📥 匯出資料備份
+          </button>
+          <label className="w-full bg-gray-700 hover:bg-gray-600 text-white py-2.5 rounded-xl text-sm font-medium flex items-center justify-center cursor-pointer">
+            📤 匯入資料備份
+            <input type="file" accept=".json" className="hidden" onChange={e=>{
+              const file = e.target.files[0];
+              if(!file) return;
+              const reader = new FileReader();
+              reader.onload = ev => {
+                try {
+                  const data = JSON.parse(ev.target.result);
+                  if(!data.ft_sessions||!data.ft_machines) { alert('檔案格式錯誤'); return; }
+                  if(!confirm('確定匯入？目前的資料會被覆蓋')) return;
+                  if(data.ft_machines) localStorage.setItem('ft_machines', data.ft_machines);
+                  if(data.ft_sessions) localStorage.setItem('ft_sessions', data.ft_sessions);
+                  if(data.ft_settings) localStorage.setItem('ft_settings', data.ft_settings);
+                  if(data.ft_seeded) localStorage.setItem('ft_seeded', data.ft_seeded);
+                  alert('匯入成功！');
+                  window.location.reload();
+                } catch { alert('檔案讀取失敗'); }
+              };
+              reader.readAsText(file);
+            }}/>
+          </label>
         </div>
         <button onClick={save} className="w-full mt-5 bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl">儲存</button>
       </div>
