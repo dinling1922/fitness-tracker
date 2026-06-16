@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111827" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>健身紀錄</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { colors: { brand: '#f97316' } } }
+    }
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body { background-color: #0d1117; color: #f9fafb; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin:0; overscroll-behavior:none; }
+    input, textarea, select { font-size: 16px !important; }
+    ::-webkit-scrollbar { width: 0; height: 0; }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    textarea { resize: none; }
+    .card { background: linear-gradient(145deg, #1a2235, #141c2e); border: 1px solid rgba(255,255,255,0.06); }
+    .card-orange { background: linear-gradient(135deg, #7c2d12 0%, #1c1917 100%); border: 1px solid rgba(249,115,22,0.2); }
+    .card-blue { background: linear-gradient(135deg, #1e3a5f 0%, #0f1e30 100%); border: 1px solid rgba(59,130,246,0.2); }
+    .card-green { background: linear-gradient(135deg, #14532d 0%, #0c1f15 100%); border: 1px solid rgba(34,197,94,0.2); }
+    .header-bg { background: linear-gradient(180deg, #1a2235 0%, #0d1117 100%); border-bottom: 1px solid rgba(255,255,255,0.07); }
+    .glow-orange { box-shadow: 0 0 20px rgba(249,115,22,0.15); }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback, useRef } = React;
+
+// ============================================================
+// SEED DATA
+// ============================================================
+const SEED_MACHINES = [
+  // ── 6/11 待確認（腿推機、腹肌機尚未確認機器名稱）──
+  { id:'m-leg-press', name:'腿推機（待確認）', pending:true, bodyPart:'legs', form:'', commonErrors:'', safetyNotes:'', primaryMuscles:['股四頭肌','臀大肌','腿後肌'], createdAt:'2026-06-11' },
+  { id:'m-ab',        name:'腹肌機（待確認）', pending:true, bodyPart:'core', form:'', commonErrors:'', safetyNotes:'', primaryMuscles:['腹直肌','腹斜肌'], createdAt:'2026-06-11' },
+  // ── 6/14 正式機器 ──
+  { id:'m-45-leg-press',   name:'45 Degree Leg Press',            chineseName:'45度腿推機',    aliases:[], bodyPart:'legs',   form:'以45度角坐姿，背部貼靠椅背，雙腳與肩同寬放在踏板上，膝蓋方向與腳尖一致，下放時大腿不超過90度，避免骨盆後傾。', commonErrors:'腰部離開椅背、膝蓋內夾、下放過深造成腰椎承壓、鎖死膝關節。', safetyNotes:'確認安全插銷到位再解鎖。不要完全鎖死膝關節。', primaryMuscles:['股四頭肌','臀大肌','腿後肌'], createdAt:'2026-06-14' },
+  { id:'m-g3-pl34-row',    name:'G3-PL34 Seated Row',             chineseName:'坐姿划船機',    aliases:[], bodyPart:'back',   form:'坐直胸部貼靠胸墊，雙手握把拉至腹部，動作起始先收緊肩胛骨，手肘貼近身體兩側。回程緩慢伸展。', commonErrors:'用手臂帶動而非背部起始、身體前後晃動借力、肩膀聳肩。', safetyNotes:'感覺手臂比背部先酸，代表背部未啟動，應降重量確認肌肉感受。', primaryMuscles:['背闊肌','菱形肌','後三角肌'], createdAt:'2026-06-14' },
+  { id:'m-hs-seated-dip',  name:'Hammer Strength Seated Dip',     chineseName:'坐姿三頭下壓',  aliases:[], bodyPart:'arms',   form:'坐姿，手握把手，手肘固定方向向後推，感受三頭肌收縮。下放時肩膀保持穩定。', commonErrors:'肩膀前移代償、手肘外展、未達完全伸直。', safetyNotes:'若有肩膀不適應立即停止。不要用爆發力推。', primaryMuscles:['三頭肌','胸大肌下緣'], createdAt:'2026-06-14' },
+  { id:'m-g3-s45-tricep',  name:'G3-S45 Tricep Extension',        chineseName:'三頭肌伸展機',  aliases:[], bodyPart:'arms',   form:'手肘固定在托墊上，握把從彎曲位置向下伸直，頂部完全收縮停一秒，回程緩慢控制。', commonErrors:'手肘離開托墊、借身體力量、未完全伸直。', safetyNotes:'手肘或右肩有疼痛立即停止。', primaryMuscles:['三頭肌'], createdAt:'2026-06-14' },
+  // ── 6/15 正式機器 ──
+  { id:'m-rs1203-row',     name:'RS-1203 Seated Mid Row',         chineseName:'坐姿中背划船',  aliases:[], bodyPart:'back',   form:'坐直胸部貼靠胸墊，雙手握把拉至腹部，動作以肩胛骨收縮起始，手肘貼近身體。感受背部發力而非手臂。', commonErrors:'手臂先出力（手臂酸代表背部未主導）、身體晃動借力、肩膀聳肩。', safetyNotes:'若手臂比背部先累，降重量確認動作模式。', primaryMuscles:['背闊肌','菱形肌','後三角肌'], createdAt:'2026-06-15' },
+  { id:'m-hs-ab',          name:'Hammer Strength PL-AB Abdominal Oblique Crunch', chineseName:'腹斜肌捲曲機', aliases:[], bodyPart:'core', form:'雙手握住把手，以腹部力量捲曲身體，呼氣時收縮，吸氣時緩慢回程。不靠反彈，全程控制。', commonErrors:'用頸部前傾而非腹部捲曲、回程太快利用反彈、憋氣。', safetyNotes:'頸部不適立即停止。下背有問題者控制範圍動作。', primaryMuscles:['腹直肌','腹斜肌'], createdAt:'2026-06-15' },
+  { id:'m-abs-glute-lift', name:'ABS Company Glute Lift Elite',   chineseName:'臀部上舉機',    aliases:[], bodyPart:'glutes', form:'肩膀靠在墊子上固定，雙腳踩穩，髖部向上推至最高點夾臀停一秒。推程時呼氣，下放時吸氣。', commonErrors:'小腿代償（腳跟抬起用小腿推）、腰部過度伸展、憋氣導致暈眩、未夾臀就下放。', safetyNotes:'推上去吐氣、下來吸氣。暈眩立即停止休息至少2分鐘。小腿感覺比臀部累要調整踩腳位置（腳跟往後移）。', primaryMuscles:['臀大肌','腿後肌'], createdAt:'2026-06-15' },
+  { id:'m-abs-total-glute',name:'ABS Company Total Glute',        chineseName:'臀外展機',      aliases:[], bodyPart:'glutes', form:'坐姿，膝蓋向外推開感受臀部外側收縮，動作頂端停留一秒，緩慢回收，全程控制速度不靠反彈。', commonErrors:'速度過快利用反彈、腰部離開椅背、未感受臀外側發力。', safetyNotes:'髖關節不適時停止。', primaryMuscles:['臀中肌','臀小肌'], createdAt:'2026-06-15' },
+  { id:'m-matrix-tricep',  name:'Matrix Triceps Pressdown',       chineseName:'三頭下壓繩索',  aliases:[], bodyPart:'arms',   form:'站姿，上臂貼緊身體，雙手握繩向下壓至完全伸直，感受三頭肌收縮，緩慢回程。', commonErrors:'手肘離開身體、肩膀聳起前移、借身體晃動。', safetyNotes:'右肩疼痛立即停止或改單手。確認肩膀穩定後再出力。', primaryMuscles:['三頭肌'], createdAt:'2026-06-15' },
+  { id:'m-matrix-chest',   name:'Matrix Chest Press',             chineseName:'胸推機',        aliases:[], bodyPart:'chest',  form:'背部貼靠椅背，握把與胸部同高，推出時完全伸展，回程讓胸肌充分伸展但不過度。', commonErrors:'肩膀前傾、手肘超過肩膀高度、推程過快。', safetyNotes:'肩關節不適時降重量或調整握把高度。', primaryMuscles:['胸大肌','前三角肌','三頭肌'], createdAt:'2026-06-15' },
+];
+
+const SEED_SESSIONS = [
+  { date:'2026-06-11', sets:[
+    {id:'s1-1',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:00:00',setNumber:1},
+    {id:'s1-2',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:05:00',setNumber:2},
+    {id:'s1-3',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:10:00',setNumber:3},
+    {id:'s1-4',machineId:'m-leg-press',machineName:'腿推機',weight:64,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:15:00',setNumber:4},
+    {id:'s1-5',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:25:00',setNumber:1},
+    {id:'s1-6',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:30:00',setNumber:2},
+    {id:'s1-7',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:35:00',setNumber:3},
+    {id:'s1-8',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:45.3,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:40:00',setNumber:4},
+    {id:'s1-9',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:50:00',setNumber:1},
+    {id:'s1-10',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T09:55:00',setNumber:2},
+    {id:'s1-11',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:00:00',setNumber:3},
+    {id:'s1-12',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:28.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:05:00',setNumber:4},
+    {id:'s1-13',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:15:00',setNumber:1},
+    {id:'s1-14',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:20:00',setNumber:2},
+    {id:'s1-15',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:25:00',setNumber:3},
+    {id:'s1-16',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:11,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:30:00',setNumber:4},
+    {id:'s1-17',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:40:00',setNumber:1},
+    {id:'s1-18',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:45:00',setNumber:2},
+    {id:'s1-19',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:50:00',setNumber:3},
+    {id:'s1-20',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:18,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T10:55:00',setNumber:4},
+    {id:'s1-21',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:05:00',setNumber:1},
+    {id:'s1-22',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:10:00',setNumber:2},
+    {id:'s1-23',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:15:00',setNumber:3},
+    {id:'s1-24',machineId:'m-ab',machineName:'腹肌機',weight:36,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-11T11:20:00',setNumber:4},
+  ]},
+  { date:'2026-06-14', sets:[
+    {id:'s2-1',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:00:00',setNumber:1},
+    {id:'s2-2',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:05:00',setNumber:2},
+    {id:'s2-3',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:10:00',setNumber:3},
+    {id:'s2-4',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:15:00',setNumber:4},
+    {id:'s2-5',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:20:00',setNumber:5},
+    {id:'s2-6',machineId:'m-45-leg-press',machineName:'45 Degree Leg Press',weight:null,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:25:00',setNumber:6},
+    {id:'s2-7',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:40:00',setNumber:1},
+    {id:'s2-8',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:45:00',setNumber:2},
+    {id:'s2-9',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:50:00',setNumber:3},
+    {id:'s2-10',machineId:'m-g3-pl34-row',machineName:'G3-PL34 Seated Row',weight:10,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T09:55:00',setNumber:4},
+    {id:'s2-11',machineId:'m-hs-seated-dip',machineName:'Hammer Strength Seated Dip',weight:10,reps:13,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:10:00',setNumber:1},
+    {id:'s2-12',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:27,reps:8,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:20:00',setNumber:1},
+    {id:'s2-13',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:25.2,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:25:00',setNumber:2},
+    {id:'s2-14',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:25.2,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:30:00',setNumber:3},
+    {id:'s2-15',machineId:'m-g3-s45-tricep',machineName:'G3-S45 Tricep Extension',weight:24.1,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-14T10:35:00',setNumber:4},
+  ]},
+  { date:'2026-06-15', sets:[
+    {id:'s3-1',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:39,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:00:00',setNumber:1},
+    {id:'s3-2',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:39,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:05:00',setNumber:2},
+    {id:'s3-3',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:48,reps:10,feedback:'手臂酸代償',aiAnalysis:'手臂比背部先累代表背闊肌未充分啟動。試著在每次拉之前先想「把手肘向後插入口袋」，讓肩胛骨先動，背部才接管力量。建議下組降回39kg確認背部感受。',timestamp:'2026-06-15T09:10:00',setNumber:3},
+    {id:'s3-4',machineId:'m-rs1203-row',machineName:'RS-1203 Seated Mid Row',weight:48,reps:10,feedback:'手臂酸代償',aiAnalysis:'連續兩組手臂代償，重量目前超過背部控制範圍，下次這台建議從39-42kg開始，穩定感受到背部後再漸進。',timestamp:'2026-06-15T09:15:00',setNumber:4},
+    {id:'s3-5',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:null,reps:15,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:30:00',setNumber:1},
+    {id:'s3-6',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:2.5,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:35:00',setNumber:2},
+    {id:'s3-7',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:2.5,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T09:40:00',setNumber:3},
+    {id:'s3-8',machineId:'m-hs-ab',machineName:'Hammer Strength PL-AB Abdominal Oblique Crunch',weight:2.5,reps:7,feedback:'力竭',aiAnalysis:'力竭代表腹部已完全刺激到位，今天腹肌訓練質量很好。',timestamp:'2026-06-15T09:45:00',setNumber:4},
+    {id:'s3-9',machineId:'m-abs-glute-lift',machineName:'ABS Company Glute Lift Elite',weight:40,reps:9,feedback:'小腿代償',aiAnalysis:'小腿比臀部先感受到力代表腳踩位置偏低或偏前。試著把腳跟稍微往後移，讓膝蓋在踝關節正上方，推的時候意識集中在「夾臀往上頂」。',timestamp:'2026-06-15T10:00:00',setNumber:1},
+    {id:'s3-10',machineId:'m-abs-glute-lift',machineName:'ABS Company Glute Lift Elite',weight:40,reps:10,feedback:'暈眩',aiAnalysis:'暈眩幾乎都是憋氣造成的。推上去的時候要吐氣，下來的時候吸氣。休息至少90秒再做下組。',timestamp:'2026-06-15T10:05:00',setNumber:2},
+    {id:'s3-11',machineId:'m-abs-glute-lift',machineName:'ABS Company Glute Lift Elite',weight:40,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:12:00',setNumber:3},
+    {id:'s3-12',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:25:00',setNumber:1},
+    {id:'s3-13',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:80,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:30:00',setNumber:2},
+    {id:'s3-14',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:85,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:35:00',setNumber:3},
+    {id:'s3-15',machineId:'m-abs-total-glute',machineName:'ABS Company Total Glute',weight:85,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:40:00',setNumber:4},
+    {id:'s3-16',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:4.5,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T10:50:00',setNumber:1},
+    {id:'s3-17',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:9,reps:10,feedback:'右肩痛',aiAnalysis:'右肩疼痛是警告訊號，立即降重量。肩膀不穩定時三頭動作容易代償到肩關節。降回4.5kg，確認上臂緊貼身體、肩膀不聳起再繼續。',timestamp:'2026-06-15T10:55:00',setNumber:2},
+    {id:'s3-18',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:4.5,reps:12,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:00:00',setNumber:3},
+    {id:'s3-19',machineId:'m-matrix-tricep',machineName:'Matrix Triceps Pressdown',weight:4.5,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:05:00',setNumber:4},
+    {id:'s3-20',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:11,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:15:00',setNumber:1},
+    {id:'s3-21',machineId:'m-matrix-chest',machineName:'Matrix Chest Press',weight:11,reps:10,feedback:'',aiAnalysis:'',timestamp:'2026-06-15T11:20:00',setNumber:2},
+  ]},
+];
+
+// ============================================================
+// CONSTANTS
+// ============================================================
+const BODY_PARTS = { chest:'胸', back:'背', legs:'腿', glutes:'臀', shoulders:'肩', arms:'手臂', core:'核心' };
+const BODY_PART_ORDER = ['chest','back','legs','glutes','shoulders','arms','core'];
+const BODY_PART_COLORS = { chest:'#ef4444', back:'#3b82f6', legs:'#8b5cf6', glutes:'#ec4899', shoulders:'#f59e0b', arms:'#10b981', core:'#f97316' };
+
+// ============================================================
+// STORAGE
+// ============================================================
+const ST = {
+  init() {
+    const DATA_VERSION = '5'; // bump when seed data changes
+    if (localStorage.getItem('ft_seeded') === DATA_VERSION) return;
+    const settings = this.getSettings(); // preserve existing settings
+    localStorage.setItem('ft_machines', JSON.stringify(SEED_MACHINES));
+    localStorage.setItem('ft_sessions', JSON.stringify(SEED_SESSIONS));
+    localStorage.setItem('ft_settings', JSON.stringify(settings.notionToken||settings.anthropicKey ? settings : { anthropicKey:'', notionToken:'', notionDbId:'' }));
+    localStorage.setItem('ft_seeded', DATA_VERSION);
+  },
+  getMachines() { try { return JSON.parse(localStorage.getItem('ft_machines')) || []; } catch { return []; } },
+  saveMachine(m) { const ms = this.getMachines(); const i = ms.findIndex(x=>x.id===m.id); if(i>=0)ms[i]=m; else ms.push(m); localStorage.setItem('ft_machines', JSON.stringify(ms)); },
+  deleteMachine(id) { localStorage.setItem('ft_machines', JSON.stringify(this.getMachines().filter(m=>m.id!==id))); },
+  getSessions() { try { return JSON.parse(localStorage.getItem('ft_sessions')) || []; } catch { return []; } },
+  getSession(date) { return this.getSessions().find(s=>s.date===date) || { date, sets:[] }; },
+  saveSession(session) { const ss = this.getSessions(); const i = ss.findIndex(s=>s.date===session.date); if(i>=0)ss[i]=session; else ss.push(session); localStorage.setItem('ft_sessions', JSON.stringify(ss)); },
+  addSet(date, set) { const s = this.getSession(date); s.sets.push(set); this.saveSession(s); },
+  updateSet(date, id, updates) { const s = this.getSession(date); s.sets = s.sets.map(x=>x.id===id?{...x,...updates}:x); this.saveSession(s); },
+  deleteSet(date, id) { const s = this.getSession(date); s.sets = s.sets.filter(x=>x.id!==id); this.saveSession(s); },
+  getSettings() { try { return JSON.parse(localStorage.getItem('ft_settings')) || {}; } catch { return {}; } },
+  saveSettings(s) { localStorage.setItem('ft_settings', JSON.stringify(s)); },
+  getLastSession(machineId, beforeDate) {
+    const ss = this.getSessions().filter(s=>s.date<beforeDate && s.sets.some(x=>x.machineId===machineId)).sort((a,b)=>b.date.localeCompare(a.date));
+    if(!ss.length) return null;
+    return { date:ss[0].date, sets:ss[0].sets.filter(x=>x.machineId===machineId) };
+  },
+  getAllMachineSessions(machineId) {
+    return this.getSessions().filter(s=>s.sets.some(x=>x.machineId===machineId)).sort((a,b)=>a.date.localeCompare(b.date)).map(s=>({ date:s.date, sets:s.sets.filter(x=>x.machineId===machineId) }));
+  },
+};
+
+// ============================================================
+// UTILS
+// ============================================================
+function parseSetInput(raw) {
+  const text = raw.trim();
+  const m = text.match(/^(空車|空|BW|bw)?(\d+\.?\d*)?\s*[×xX]\s*(\d+)(.*)?$/i);
+  if(!m) return null;
+  const reps = parseInt(m[3]);
+  const feedback = (m[4]||'').trim();
+  if(m[1]) return { weight:null, reps, feedback };
+  if(m[2]) return { weight:parseFloat(m[2]), reps, feedback };
+  return null;
+}
+function fmtW(w) { return w===null||w===undefined?'空車':`${w}kg`; }
+function fmtSet(w,r) { return `${fmtW(w)}×${r}`; }
+function genId() { return `${Date.now()}-${Math.random().toString(36).slice(2,8)}`; }
+function todayStr() { return new Date().toISOString().slice(0,10); }
+function avg(arr) { return arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0; }
+function compareToLast(cur, last) {
+  if(!last||!last.length) return 'new';
+  const cw=avg(cur.map(s=>s.weight||0)), lw=avg(last.map(s=>s.weight||0));
+  const cr=avg(cur.map(s=>s.reps)), lr=avg(last.map(s=>s.reps));
+  if(cw>lw) return 'up'; if(cw<lw) return 'down';
+  if(cr>lr) return 'up'; if(cr<lr) return 'down';
+  return 'same';
+}
+
+// ============================================================
+// ICONS (simple SVG)
+// ============================================================
+const Icon = ({ d, size=20, className='' }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d={d}/>
+  </svg>
+);
+const Icons = {
+  Dumbbell: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M6.5 6.5h11"/><path d="M6.5 17.5h11"/><path d="M3 9.5h4v5H3z"/><path d="M17 9.5h4v5h-4z"/><rect x="5.5" y="8" width="2" height="8" rx="1"/><rect x="16.5" y="8" width="2" height="8" rx="1"/></svg>,
+  Database: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>,
+  TrendingUp: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
+  BarChart: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>,
+  Settings: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>,
+  Plus: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className={className}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+  Search: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
+  X: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className={className}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+  Edit: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+  Trash: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>,
+  Check: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className={className}><polyline points="20 6 9 17 4 12"/></svg>,
+  ChevDown: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><polyline points="6 9 12 15 18 9"/></svg>,
+  ChevUp: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><polyline points="18 15 12 9 6 15"/></svg>,
+  Upload: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>,
+  Camera: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>,
+  Info: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>,
+  Send: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>,
+  Refresh: ({size,className}) => <svg width={size||20} height={size||20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={className}><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>,
+};
+
+// Spinner
+const Spinner = ({size=16}) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="spin">
+    <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+  </svg>
+);
+
+// ============================================================
+// API CALLS — direct Anthropic (browser) or Vercel proxy
+// ============================================================
+function getApiKey() { return ST.getSettings().anthropicKey || ''; }
+
+async function claudeMessage(systemPrompt, userContent, maxTokens=400) {
+  const key = getApiKey();
+  if (!key) throw new Error('請先在設定中填入 Anthropic API Key');
+  const messages = typeof userContent === 'string'
+    ? [{ role:'user', content: userContent }]
+    : [{ role:'user', content: userContent }];
+  const body = { model:'claude-sonnet-4-6', max_tokens: maxTokens, messages };
+  if (systemPrompt) body.system = systemPrompt;
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json', 'x-api-key': key, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) { const e = await r.json(); throw new Error(e.error?.message || r.statusText); }
+  const d = await r.json();
+  return d.content[0].text;
+}
+
+async function callAnalyze({ setRecord, machine, todayMachines, lastSession }) {
+  try {
+    const text = await claudeMessage(
+      '你是健身動作分析專家，用繁體中文給出簡短分析（2-3句話），直接、具體，不要鼓勵語氣。',
+      `機器：${machine?.name||setRecord.machineName}
+部位：${BODY_PARTS[machine?.bodyPart]||''}
+這組：${setRecord.weight!==null?setRecord.weight+'kg':'空車'}×${setRecord.reps}次
+用戶回饋：${setRecord.feedback||'無'}
+上次同機器：${lastSession?lastSession.sets.map(s=>`${s.weight!==null?s.weight+'kg':'空車'}×${s.reps}`).join('、'):'無紀錄'}
+今天已練部位：${todayMachines.join('、')||'無'}
+姿勢要點：${machine?.form||''}
+常見錯誤：${machine?.commonErrors||''}
+如果沒有特殊狀況就說「動作正常，繼續保持。」`
+    );
+    return text;
+  } catch { return null; }
+}
+
+async function callIdentify({ name, imageBase64 }) {
+  try {
+    const userContent = imageBase64
+      ? [{ type:'image', source:{ type:'base64', media_type:'image/jpeg', data:imageBase64 } },
+         { type:'text', text:`請辨識這台健身機器，用繁體中文回傳 JSON：{"name":"...","bodyPart":"chest/back/legs/glutes/shoulders/arms/core","form":"...","commonErrors":"...","safetyNotes":"...","primaryMuscles":["..."]}${name?'\n機器名稱線索：'+name:''}\n只回傳 JSON。` }]
+      : `請查詢健身機器「${name}」，用繁體中文回傳 JSON：{"name":"${name}","bodyPart":"chest/back/legs/glutes/shoulders/arms/core","form":"...","commonErrors":"...","safetyNotes":"...","primaryMuscles":["..."]}\n只回傳 JSON。`;
+    const text = await claudeMessage(null, userContent, 600);
+    const m = text.match(/\{[\s\S]*\}/);
+    return { machine: m ? JSON.parse(m[0]) : { name: name||'未知', bodyPart:'core', form:'', commonErrors:'', safetyNotes:'', primaryMuscles:[] } };
+  } catch(e) { return { error: e.message }; }
+}
+
+async function callWeekly({ sessions, machines }) {
+  const summary = sessions.map(s => {
+    const byM = {};
+    s.sets.forEach(set => { if(!byM[set.machineName])byM[set.machineName]=[]; byM[set.machineName].push(`${set.weight!==null?set.weight+'kg':'空車'}×${set.reps}`); });
+    return `${s.date}：${Object.entries(byM).map(([m,ss])=>`${m}(${ss.join('/')})`).join('，')}`;
+  }).join('\n');
+  const text = await claudeMessage(
+    '你是健身教練，用繁體中文給出簡潔週報，語氣直接不廢話。',
+    `訓練數據：\n${summary}\n\n請產生週報：1.本週天數和部位 2.進步的機器 3.停滯或退步的機器 4.下週建議（2-3點）`
+  , 500);
+  return { report: text };
+}
+
+async function callNotion({ token, databaseId, session, machines }) {
+  // Notion requires server-side proxy (CORS restricted), use Vercel function
+  const r = await fetch('/api/notion', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ token, databaseId, session, machines }) });
+  if (!r.ok) throw new Error('Notion 同步需要部署到 Vercel');
+  return r.json();
+}
+
+// ============================================================
+// MINI CHART (SVG)
+// ============================================================
+function LineChart({ data, width=300, height=120 }) {
+  if(!data || data.length < 2) return null;
+  const vals = data.map(d=>d.value);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const range = max - min || 1;
+  const pad = { t:10, r:10, b:24, l:36 };
+  const W = width - pad.l - pad.r;
+  const H = height - pad.t - pad.b;
+  const pts = data.map((d,i)=>({
+    x: pad.l + (i/(data.length-1))*W,
+    y: pad.t + H - ((d.value-min)/range)*H,
+    label: d.label,
+    value: d.value,
+  }));
+  const polyline = pts.map(p=>`${p.x},${p.y}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full">
+      {/* Y axis labels */}
+      {[0,0.5,1].map(t=>{
+        const y = pad.t + H - t*H;
+        const v = (min + t*range).toFixed(1);
+        return <g key={t}><line x1={pad.l} y1={y} x2={pad.l+W} y2={y} stroke="#374151" strokeWidth="1"/><text x={pad.l-4} y={y+4} textAnchor="end" fontSize="9" fill="#6b7280">{v}</text></g>;
+      })}
+      {/* Line */}
+      <polyline points={polyline} fill="none" stroke="#f97316" strokeWidth="2"/>
+      {/* Dots */}
+      {pts.map((p,i)=>(
+        <g key={i}>
+          <circle cx={p.x} cy={p.y} r="4" fill="#f97316"/>
+          <text x={p.x} y={height-6} textAnchor="middle" fontSize="9" fill="#6b7280">{p.label}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function BarChart({ data, width=300, height=140 }) {
+  if(!data||!data.length) return null;
+  const max = Math.max(...data.map(d=>d.value), 1);
+  const pad = { t:10, r:10, b:28, l:30 };
+  const W = width - pad.l - pad.r;
+  const H = height - pad.t - pad.b;
+  const bw = W/data.length * 0.6;
+  const gap = W/data.length;
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full">
+      <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t+H} stroke="#374151" strokeWidth="1"/>
+      {[0,0.5,1].map(t=>{
+        const y = pad.t + H - t*H;
+        const v = Math.round(t*max);
+        return <g key={t}><line x1={pad.l} y1={y} x2={pad.l+W} y2={y} stroke="#374151" strokeWidth="1" strokeDasharray="3,3"/><text x={pad.l-4} y={y+4} textAnchor="end" fontSize="9" fill="#6b7280">{v}</text></g>;
+      })}
+      {data.map((d,i)=>{
+        const x = pad.l + i*gap + (gap-bw)/2;
+        const bh = (d.value/max)*H;
+        const y = pad.t + H - bh;
+        return (
+          <g key={i}>
+            <rect x={x} y={y} width={bw} height={bh} rx="3" fill={d.color||'#f97316'}/>
+            <text x={x+bw/2} y={height-8} textAnchor="middle" fontSize="9" fill="#9ca3af">{d.label}</text>
+            <text x={x+bw/2} y={y-3} textAnchor="middle" fontSize="9" fill="#f97316">{d.value}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+// ============================================================
+// PROGRESS BADGE
+// ============================================================
+function ProgressBadge({ progress }) {
+  if(progress==='new') return <span className="text-xs text-blue-400 bg-blue-900/30 px-2 py-0.5 rounded-full">初次</span>;
+  if(progress==='up') return <span className="text-xs text-green-400 bg-green-900/30 px-2 py-0.5 rounded-full">↑ 進步</span>;
+  if(progress==='down') return <span className="text-xs text-red-400 bg-red-900/30 px-2 py-0.5 rounded-full">↓ 退步</span>;
+  return <span className="text-xs text-gray-400 bg-gray-700 px-2 py-0.5 rounded-full">— 持平</span>;
+}
+
+// ============================================================
+// BODY PART FILTER BAR
+// ============================================================
+function BodyPartFilter({ value, onChange, machines }) {
+  // Only count confirmed machines for filter
+  const confirmed = (machines||[]).filter(m=>!m.pending);
+  return (
+    <div className="flex gap-2 overflow-x-auto pb-1" style={{scrollbarWidth:'none'}}>
+      <button onClick={()=>onChange('all')} className={`shrink-0 text-xs px-3 py-1.5 rounded-full font-medium transition-colors ${value==='all'?'bg-orange-500 text-white':'bg-gray-700 text-gray-300'}`}>全部</button>
+      {BODY_PART_ORDER.map(p=>(
+        <button key={p} onClick={()=>onChange(p)} className={`shrink-0 text-xs px-3 py-1.5 rounded-full font-medium transition-colors ${value===p?'bg-orange-500 text-white':'bg-gray-700 text-gray-300'}`}>{BODY_PARTS[p]}</button>
+      ))}
+    </div>
+  );
+}
+
+// ============================================================
+// ADD MACHINE MODAL
+// ============================================================
+function AddMachineModal({ onClose, onAdded }) {
+  const [name, setName] = useState('');
+  const [imgB64, setImgB64] = useState(null);
+  const [machineData, setMachineData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [step, setStep] = useState('input');
+
+  function handlePhoto(e) {
+    const f = e.target.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = ev => setImgB64(ev.target.result.split(',')[1]);
+    reader.readAsDataURL(f);
+  }
+
+  async function handleIdentify() {
+    if(!name && !imgB64) { setError('請輸入名稱或拍照'); return; }
+    setLoading(true); setError('');
+    try {
+      const d = await callIdentify({ name, imageBase64: imgB64 });
+      if(d.machine) { setMachineData({ ...d.machine, name: d.machine.name||name }); setStep('confirm'); }
+      else setError(d.error||'辨識失敗');
+    } catch(e) { setError('辨識失敗：'+e.message); }
+    setLoading(false);
+  }
+
+  function handleManualSave() {
+    if(!name) { setError('請輸入名稱'); return; }
+    const m = { id:genId(), name, aliases:[], bodyPart:'core', form:'', commonErrors:'', safetyNotes:'', primaryMuscles:[], createdAt:todayStr() };
+    ST.saveMachine(m); onAdded(m);
+  }
+
+  function handleConfirmSave() {
+    const m = { id:genId(), name:machineData.name, aliases:name?[name]:[], bodyPart:machineData.bodyPart, form:machineData.form, commonErrors:machineData.commonErrors, safetyNotes:machineData.safetyNotes, primaryMuscles:machineData.primaryMuscles||[], createdAt:todayStr() };
+    ST.saveMachine(m); onAdded(m);
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/70 z-50 flex items-end" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="bg-gray-800 w-full max-w-md mx-auto rounded-t-2xl p-5 max-h-[85vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-bold text-white">新增機器</h2>
+          <button onClick={onClose} className="text-gray-400"><Icons.X size={22}/></button>
+        </div>
+        {step==='input' && (
+          <div className="space-y-3">
+            <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="機器名稱（選填）" className="w-full bg-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500"/>
+            <label className="flex items-center justify-center gap-2 bg-gray-700 text-gray-300 rounded-xl px-4 py-3 cursor-pointer">
+              <Icons.Camera size={18}/><span>{imgB64?'已選圖片 ✓':'拍照辨識（選填）'}</span>
+              <input type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden"/>
+            </label>
+            {error && <p className="text-red-400 text-sm">{error}</p>}
+            <div className="flex gap-2">
+              <button onClick={handleIdentify} disabled={loading} className="flex-1 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
+                {loading?<><Spinner/>分析中...</>:'🤖 Claude 辨識'}
+              </button>
+              <button onClick={handleManualSave} className="flex-1 bg-gray-600 text-white font-bold py-3 rounded-xl">直接存</button>
+            </div>
+          </div>
+        )}
+        {step==='confirm' && machineData && (
+          <div className="space-y-3">
+            <p className="text-xs text-green-400 bg-green-900/20 rounded-lg p-2">✓ Claude 辨識完成，確認內容後儲存</p>
+            {[['機器名稱','name'],['正確姿勢','form'],['常見錯誤','commonErrors'],['安全注意事項','safetyNotes']].map(([label,key])=>(
+              <div key={key}>
+                <p className="text-xs text-gray-400 mb-1">{label}</p>
+                {key==='name'
+                  ? <input type="text" value={machineData[key]||''} onChange={e=>setMachineData({...machineData,[key]:e.target.value})} className="w-full bg-gray-700 text-white rounded-xl px-4 py-2.5 focus:outline-none text-sm"/>
+                  : <textarea rows={3} value={machineData[key]||''} onChange={e=>setMachineData({...machineData,[key]:e.target.value})} className="w-full bg-gray-700 text-white rounded-xl px-4 py-2.5 focus:outline-none text-sm"/>
+                }
+              </div>
+            ))}
+            <div>
+              <p className="text-xs text-gray-400 mb-1">訓練部位</p>
+              <select value={machineData.bodyPart} onChange={e=>setMachineData({...machineData,bodyPart:e.target.value})} className="w-full bg-gray-700 text-white rounded-xl px-4 py-2.5 focus:outline-none">
+                {BODY_PART_ORDER.map(p=><option key={p} value={p}>{BODY_PARTS[p]}</option>)}
+              </select>
+            </div>
+            <button onClick={handleConfirmSave} className="w-full bg-orange-500 text-white font-bold py-3 rounded-xl">確認儲存</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// SET LIST
+// ============================================================
+function SetList({ sets, lastSets, lastDate, onEdit, onDelete }) {
+  const [editingId, setEditingId] = useState(null);
+  const [editVals, setEditVals] = useState({});
+  const progress = compareToLast(sets, lastSets);
+
+  function startEdit(set) {
+    setEditingId(set.id);
+    setEditVals({ weight: set.weight!==null?String(set.weight):'', reps:String(set.reps), feedback:set.feedback||'' });
+  }
+  function saveEdit(id) {
+    const w = editVals.weight===''?null:parseFloat(editVals.weight);
+    const r = parseInt(editVals.reps);
+    if(isNaN(r)) return;
+    onEdit(id, { weight:isNaN(w)?null:w, reps:r, feedback:editVals.feedback });
+    setEditingId(null);
+  }
+
+  return (
+    <div className="space-y-2">
+      {lastSets&&lastSets.length>0 && (
+        <div className="flex items-center gap-2 flex-wrap pb-1">
+          <span className="text-xs text-gray-500">上次 {lastDate}：</span>
+          <span className="text-xs text-gray-400">{lastSets.map(s=>fmtSet(s.weight,s.reps)).join(' / ')}</span>
+          <ProgressBadge progress={progress}/>
+        </div>
+      )}
+      {sets.map(set=>(
+        <div key={set.id} className="bg-gray-900 rounded-xl p-3">
+          {editingId===set.id ? (
+            <div className="space-y-2">
+              <div className="flex gap-2 items-center">
+                <input type="text" value={editVals.weight} onChange={e=>setEditVals({...editVals,weight:e.target.value})} placeholder="重量(空=空車)" className="flex-1 bg-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"/>
+                <span className="text-gray-400">×</span>
+                <input type="number" value={editVals.reps} onChange={e=>setEditVals({...editVals,reps:e.target.value})} className="w-16 bg-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"/>
+              </div>
+              <input type="text" value={editVals.feedback} onChange={e=>setEditVals({...editVals,feedback:e.target.value})} placeholder="回饋" className="w-full bg-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none"/>
+              <div className="flex gap-2">
+                <button onClick={()=>saveEdit(set.id)} className="flex-1 bg-orange-500 text-white rounded-lg py-2 flex items-center justify-center gap-1 text-sm"><Icons.Check size={14}/>存</button>
+                <button onClick={()=>setEditingId(null)} className="flex-1 bg-gray-700 text-gray-300 rounded-lg py-2 flex items-center justify-center gap-1 text-sm"><Icons.X size={14}/>取消</button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs text-gray-500 w-4">#{set.setNumber}</span>
+                  <span className="text-white font-semibold">{fmtSet(set.weight,set.reps)}</span>
+                  {set.feedback && <span className="text-xs text-orange-400 bg-orange-400/10 px-2 py-0.5 rounded-full">{set.feedback}</span>}
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button onClick={()=>startEdit(set)} className="text-gray-500 hover:text-white p-1"><Icons.Edit size={15}/></button>
+                  <button onClick={()=>onDelete(set.id)} className="text-gray-500 hover:text-red-400 p-1"><Icons.Trash size={15}/></button>
+                </div>
+              </div>
+              {set.analyzing && (
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-gray-500"><Spinner size={12}/>Recovery Agent 分析中...</div>
+              )}
+              {set.aiAnalysis && !set.analyzing && (
+                <div className="mt-2 text-xs text-blue-300 bg-blue-900/20 rounded-lg p-2.5 leading-relaxed">🤖 {set.aiAnalysis}</div>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ============================================================
+// SET INPUT
+// ============================================================
+function SetInput({ machine, todayDate, onAdd }) {
+  const [weight, setWeight] = useState('');
+  const [reps, setReps] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
+  const lastSession = ST.getLastSession(machine?.id, todayDate);
+  const allSessions = ST.getAllMachineSessions(machine?.id);
+  const lastSets = allSessions.length ? allSessions[allSessions.length-1].sets : null;
+  const suggested = lastSets ? (() => { const maxW = Math.max(...lastSets.map(s=>s.weight||0)); const avgR = avg(lastSets.map(s=>s.reps)); return avgR>=12&&maxW>0 ? maxW+2.5 : maxW>0 ? maxW : null; })() : null;
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if((!weight.trim()&&weight!=='0')||!reps.trim()||submitting) return;
+    const w = weight.trim()===''||weight.trim()==='空車' ? null : parseFloat(weight);
+    const r = parseInt(reps);
+    if(isNaN(r)||r<=0) return;
+    const rawInput = `${weight.trim()||'空車'}×${r}${feedback.trim()?' '+feedback.trim():''}`;
+    setSubmitting(true);
+    await onAdd(rawInput);
+    setWeight('');
+    setReps('');
+    setFeedback('');
+    setSubmitting(false);
+  }
+
+  function fillFromSet(s) {
+    setWeight(s.weight!==null ? String(s.weight) : '');
+    setReps(String(s.reps));
+  }
+
+  const canSubmit = (weight.trim()!==''||weight==='0') && reps.trim()!=='' && !submitting;
+
+  return (
+    <div className="bg-gray-800 rounded-2xl p-4 space-y-3">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="font-semibold text-white">{machine?.name}</p>
+          {lastSession && <p className="text-xs text-gray-500 mt-0.5">上次 {lastSession.date}：{lastSession.sets.map(s=>fmtSet(s.weight,s.reps)).join(' / ')}</p>}
+        </div>
+        {machine?.form && (
+          <button onClick={()=>setShowInfo(!showInfo)} className="text-gray-500 hover:text-orange-400 p-1 shrink-0"><Icons.Info size={18}/></button>
+        )}
+      </div>
+      {showInfo && machine && (
+        <div className="bg-gray-900 rounded-xl p-3 space-y-2">
+          {machine.form && <p className="text-xs text-gray-300"><span className="text-orange-400 font-medium">姿勢：</span>{machine.form}</p>}
+          {machine.commonErrors && <p className="text-xs text-gray-300"><span className="text-red-400 font-medium">常見錯誤：</span>{machine.commonErrors}</p>}
+          {machine.safetyNotes && <p className="text-xs text-gray-300"><span className="text-yellow-400 font-medium">注意：</span>{machine.safetyNotes}</p>}
+        </div>
+      )}
+      {(suggested!==null || lastSets) && (
+        <div className="flex gap-2 flex-wrap">
+          {suggested!==null && <button onClick={()=>setWeight(String(suggested))} className="text-xs bg-orange-500/20 text-orange-300 border border-orange-500/30 px-2.5 py-1 rounded-full">建議：{fmtW(suggested)}</button>}
+          {lastSets && lastSets.slice(-3).map((s,i)=>(
+            <button key={i} onClick={()=>fillFromSet(s)} className="text-xs bg-gray-700 text-gray-300 px-2.5 py-1 rounded-full">{fmtSet(s.weight,s.reps)}</button>
+          ))}
+        </div>
+      )}
+      <form onSubmit={handleSubmit} className="space-y-2">
+        <div className="flex gap-2">
+          <div className="flex-1 relative">
+            <input type="number" inputMode="decimal" value={weight} onChange={e=>setWeight(e.target.value)} placeholder="公斤" className="w-full bg-gray-700 text-white placeholder-gray-500 rounded-xl px-3 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500 pr-8"/>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 text-xs">kg</span>
+          </div>
+          <div className="w-20 relative">
+            <input type="number" inputMode="numeric" value={reps} onChange={e=>setReps(e.target.value)} placeholder="次數" className="w-full bg-gray-700 text-white placeholder-gray-500 rounded-xl px-3 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500 pr-6"/>
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 text-xs">次</span>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <input type="text" value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="反饋（選填）：手臂很酸、暈眩…" className="flex-1 bg-gray-700 text-white placeholder-gray-500 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500"/>
+          <button type="submit" disabled={!canSubmit} className="bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-white px-4 py-3 rounded-xl shrink-0">
+            {submitting?<Spinner/>:<Icons.Send size={18}/>}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ============================================================
+// TODAY TAB
+// ============================================================
+function TodayTab() {
+  const [machines, setMachines] = useState([]);
+  const [session, setSession] = useState({date:todayStr(),sets:[]});
+  const [activeMachineId, setActiveMachineId] = useState(null);
+  const [expanded, setExpanded] = useState({});
+  const [bodyFilter, setBodyFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
+  const date = todayStr();
+
+  function reload() {
+    setMachines(ST.getMachines());
+    setSession(ST.getSession(date));
+  }
+  useEffect(reload, []);
+
+  const setsByMachine = {};
+  session.sets.forEach(s => { if(!setsByMachine[s.machineId]) setsByMachine[s.machineId]=[];  setsByMachine[s.machineId].push(s); });
+  const usedIds = Object.keys(setsByMachine);
+  const activeMachine = machines.find(m=>m.id===activeMachineId);
+  const todayMachineNames = usedIds.map(id=>machines.find(m=>m.id===id)?.name).filter(Boolean);
+
+  const filteredMachines = machines.filter(m => {
+    const mS = !search || m.name.toLowerCase().includes(search.toLowerCase()) || (m.chineseName||'').includes(search) || (m.aliases||[]).some(a=>a.includes(search));
+    const mB = bodyFilter==='all' || m.bodyPart===bodyFilter;
+    return mS && mB;
+  });
+
+  async function handleAddSet(rawInput) {
+    const parsed = parseSetInput(rawInput);
+    if(!parsed||!activeMachineId) return;
+    const todaySets = setsByMachine[activeMachineId]||[];
+    const newSet = { id:genId(), machineId:activeMachineId, machineName:activeMachine?.name||'未知', weight:parsed.weight, reps:parsed.reps, feedback:parsed.feedback, aiAnalysis:'', timestamp:new Date().toISOString(), setNumber:todaySets.length+1, analyzing:true };
+    ST.addSet(date, newSet);
+    reload();
+    setExpanded(prev=>({...prev,[activeMachineId]:true}));
+    const lastSession = ST.getLastSession(activeMachineId, date);
+    const analysis = await callAnalyze({ setRecord:newSet, machine:activeMachine, todayMachines:todayMachineNames, lastSession });
+    ST.updateSet(date, newSet.id, { aiAnalysis:analysis||'', analyzing:false });
+    reload();
+  }
+
+  async function handleNotionSync() {
+    const s = ST.getSettings();
+    if(!s.notionToken||!s.notionDbId) { setSyncMsg('請先在設定中填入 Notion Token 和 Database ID'); return; }
+    setSyncing(true); setSyncMsg('');
+    try {
+      const d = await callNotion({ token:s.notionToken, databaseId:s.notionDbId, session, machines });
+      if(d.results) {
+        const ok = d.results.filter(r=>r.ok).length;
+        setSyncMsg(`同步完成：${ok} 台成功`);
+      } else setSyncMsg('同步失敗：'+(d.error||'未知'));
+    } catch(e) { setSyncMsg('同步失敗：'+e.message); }
+    setSyncing(false);
+  }
+
+  return (
+    <div className="p-4 space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs text-gray-500">今日訓練</p>
+          <p className="font-semibold text-gray-200">{date}</p>
+        </div>
+        {session.sets.length>0 && (
+          <button onClick={handleNotionSync} disabled={syncing} className="flex items-center gap-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm px-3 py-2 rounded-lg">
+            <Icons.Upload size={15}/>{syncing?'同步中...':'Notion'}
+          </button>
+        )}
+      </div>
+      {syncMsg && <p className={`text-sm ${syncMsg.includes('失敗')?'text-red-400':'text-green-400'}`}>{syncMsg}</p>}
+
+      {/* Machine selector */}
+      <div className="space-y-3">
+        <div className="flex gap-2">
+          <div className="flex-1 flex items-center gap-2 bg-gray-800 rounded-xl px-3 py-2.5">
+            <Icons.Search size={16} className="text-gray-500 shrink-0"/>
+            <input type="text" value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜尋機器..." className="flex-1 bg-transparent text-white placeholder-gray-500 focus:outline-none text-sm"/>
+          </div>
+          <button onClick={()=>setShowAdd(true)} className="bg-orange-500 text-white px-3 py-2.5 rounded-xl shrink-0"><Icons.Plus size={18}/></button>
+        </div>
+        <BodyPartFilter value={bodyFilter} onChange={setBodyFilter} machines={machines}/>
+        {/* Confirmed machines */}
+        <div className="flex gap-2 flex-wrap">
+          {filteredMachines.filter(m=>!m.pending).map(m=>(
+            <button key={m.id} onClick={()=>setActiveMachineId(m.id===activeMachineId?null:m.id)}
+              className={`flex items-center gap-1 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${m.id===activeMachineId?'bg-orange-500 text-white':'bg-gray-700 text-gray-200'}`}>
+              {m.id===activeMachineId&&<Icons.Check size={14}/>}
+              <span className="flex flex-col items-start leading-tight">
+                {m.chineseName&&<span className="text-xs opacity-75">{m.chineseName}</span>}
+                <span>{m.name}</span>
+              </span>
+              {setsByMachine[m.id]&&<span className="text-xs opacity-60 ml-0.5">·{setsByMachine[m.id].length}</span>}
+            </button>
+          ))}
+          {filteredMachines.filter(m=>!m.pending).length===0&&<p className="text-sm text-gray-500">沒有符合的機器，點 + 新增</p>}
+        </div>
+        {/* Pending machines (used in today's session) */}
+        {filteredMachines.filter(m=>m.pending&&setsByMachine[m.id]).length>0&&(
+          <div>
+            <p className="text-xs text-yellow-500 mb-1.5">⚠ 待確認機器（6/11 紀錄，未確認機器名稱）</p>
+            <div className="flex gap-2 flex-wrap">
+              {filteredMachines.filter(m=>m.pending&&setsByMachine[m.id]).map(m=>(
+                <button key={m.id} onClick={()=>setActiveMachineId(m.id===activeMachineId?null:m.id)}
+                  className={`flex items-center gap-1 px-3 py-2 rounded-xl text-sm font-medium border border-dashed transition-colors ${m.id===activeMachineId?'bg-yellow-600 text-white border-yellow-500':'bg-gray-800 text-yellow-500 border-yellow-700'}`}>
+                  {m.id===activeMachineId&&<Icons.Check size={14}/>}
+                  {m.name}
+                  {setsByMachine[m.id]&&<span className="text-xs opacity-60 ml-0.5">·{setsByMachine[m.id].length}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Set input */}
+      {activeMachineId && <SetInput machine={activeMachine} todayDate={date} onAdd={handleAddSet}/>}
+
+      {/* Today's sets */}
+      {usedIds.length>0 && (
+        <div className="space-y-3">
+          <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">今日紀錄</p>
+          {usedIds.map(machineId=>{
+            const m = machines.find(x=>x.id===machineId);
+            const sets = setsByMachine[machineId]||[];
+            const exp = expanded[machineId]!==false;
+            const lastSess = ST.getLastSession(machineId, date);
+            return (
+              <div key={machineId} className="bg-gray-800 rounded-2xl overflow-hidden">
+                <button className="w-full flex items-center justify-between px-4 py-3" onClick={()=>setExpanded(prev=>({...prev,[machineId]:!exp}))}>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-white text-sm">{m?.name||sets[0]?.machineName}</span>
+                    <span className="text-xs text-gray-500 bg-gray-700 px-2 py-0.5 rounded-full">{BODY_PARTS[m?.bodyPart]||'—'} · {sets.length}組</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={e=>{e.stopPropagation();setActiveMachineId(machineId)}} className="text-orange-400 p-1"><Icons.Plus size={18}/></button>
+                    {exp?<Icons.ChevUp size={18} className="text-gray-500"/>:<Icons.ChevDown size={18} className="text-gray-500"/>}
+                  </div>
+                </button>
+                {exp && (
+                  <div className="px-4 pb-3">
+                    <SetList sets={sets} lastSets={lastSess?.sets} lastDate={lastSess?.date}
+                      onEdit={(id,u)=>{ST.updateSet(date,id,u);reload();}}
+                      onDelete={id=>{ST.deleteSet(date,id);reload();}}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {session.sets.length===0 && !activeMachineId && (
+        <div className="text-center py-16 text-gray-600">
+          <p className="text-5xl mb-3">🏋️</p>
+          <p className="text-sm">選擇機器，開始記錄訓練</p>
+        </div>
+      )}
+
+      {showAdd && <AddMachineModal onClose={()=>setShowAdd(false)} onAdded={m=>{reload();setActiveMachineId(m.id);setShowAdd(false);}}/>}
+    </div>
+  );
+}
+
+// ============================================================
+// MACHINE CARD (shared)
+// ============================================================
+function MachineCard({ m, expanded, onToggle, onDelete, pending }) {
+  return (
+    <div className={`rounded-2xl overflow-hidden ${pending?'bg-gray-800/60 border border-yellow-900/40':'bg-gray-800'}`}>
+      <button className="w-full flex items-center justify-between px-4 py-3" onClick={onToggle}>
+        <div className="text-left">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className={`font-semibold text-sm ${pending?'text-yellow-400/80':'text-white'}`}>{m.name}</p>
+            {m.chineseName&&<span className="text-xs text-gray-400">{m.chineseName}</span>}
+            {pending&&<span className="text-xs bg-yellow-900/50 text-yellow-500 px-1.5 py-0.5 rounded">待確認</span>}
+          </div>
+          {m.primaryMuscles?.length>0&&<p className="text-xs text-gray-500 mt-0.5">{m.primaryMuscles.join('、')}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={e=>{e.stopPropagation();onDelete();}} className="text-gray-600 hover:text-red-400 p-1"><Icons.Trash size={15}/></button>
+          {expanded?<Icons.ChevUp size={18} className="text-gray-500"/>:<Icons.ChevDown size={18} className="text-gray-500"/>}
+        </div>
+      </button>
+      {expanded&&(
+        <div className="px-4 pb-4 space-y-2">
+          {m.form?<div className="bg-gray-900 rounded-xl p-3"><p className="text-xs font-semibold text-orange-400 mb-1">正確姿勢</p><p className="text-sm text-gray-300 leading-relaxed">{m.form}</p></div>:pending&&<p className="text-xs text-gray-600 italic">尚未確認機器名稱，無法載入動作資訊</p>}
+          {m.commonErrors&&<div className="bg-gray-900 rounded-xl p-3"><p className="text-xs font-semibold text-red-400 mb-1">常見錯誤</p><p className="text-sm text-gray-300 leading-relaxed">{m.commonErrors}</p></div>}
+          {m.safetyNotes&&<div className="bg-gray-900 rounded-xl p-3"><p className="text-xs font-semibold text-yellow-400 mb-1">安全注意事項</p><p className="text-sm text-gray-300 leading-relaxed">{m.safetyNotes}</p></div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// MACHINE DB TAB
+// ============================================================
+function MachineDBTab() {
+  const [machines, setMachines] = useState([]);
+  const [search, setSearch] = useState('');
+  const [bodyFilter, setBodyFilter] = useState('all');
+  const [expanded, setExpanded] = useState({});
+  const [showAdd, setShowAdd] = useState(false);
+  useEffect(()=>setMachines(ST.getMachines()),[]);
+
+  const filtered = machines.filter(m => {
+    const mS = !search || m.name.toLowerCase().includes(search.toLowerCase()) || (m.chineseName||'').includes(search) || (m.aliases||[]).some(a=>a.includes(search));
+    const mB = bodyFilter==='all' || m.bodyPart===bodyFilter;
+    return mS && mB;
+  });
+
+  const grouped = {};
+  filtered.forEach(m=>{ const p=m.bodyPart||'core'; if(!grouped[p])grouped[p]=[]; grouped[p].push(m); });
+
+  function reload() { setMachines(ST.getMachines()); }
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="flex gap-2">
+        <div className="flex-1 flex items-center gap-2 bg-gray-800 rounded-xl px-3 py-2.5">
+          <Icons.Search size={16} className="text-gray-500 shrink-0"/>
+          <input type="text" value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜尋機器..." className="flex-1 bg-transparent text-white placeholder-gray-500 focus:outline-none text-sm"/>
+        </div>
+        <button onClick={()=>setShowAdd(true)} className="bg-orange-500 text-white px-3 py-2.5 rounded-xl shrink-0"><Icons.Plus size={18}/></button>
+      </div>
+      <BodyPartFilter value={bodyFilter} onChange={setBodyFilter} machines={machines}/>
+      {/* Confirmed machines grouped by body part */}
+      {BODY_PART_ORDER.map(part=>{
+        const group = (grouped[part]||[]).filter(m=>!m.pending);
+        if(!group.length) return null;
+        return (
+          <div key={part}>
+            <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1">
+              <span style={{color:BODY_PART_COLORS[part]||'#f97316'}}>●</span> {BODY_PARTS[part]}
+            </h3>
+            <div className="space-y-2">
+              {group.map(m=><MachineCard key={m.id} m={m} expanded={!!expanded[m.id]} onToggle={()=>setExpanded(prev=>({...prev,[m.id]:!prev[m.id]}))} onDelete={()=>{if(confirm('確定刪除？')){ST.deleteMachine(m.id);reload();}}}/>)}
+            </div>
+          </div>
+        );
+      })}
+      {/* Pending machines */}
+      {filtered.filter(m=>m.pending).length>0&&(
+        <div>
+          <h3 className="text-xs font-semibold text-yellow-600 uppercase tracking-wide mb-2 flex items-center gap-1">⚠ 待確認（6/11 未確認機器名稱）</h3>
+          <div className="space-y-2">
+            {filtered.filter(m=>m.pending).map(m=><MachineCard key={m.id} m={m} expanded={expanded[m.id]} onToggle={()=>setExpanded(prev=>({...prev,[m.id]:!prev[m.id]}))} onDelete={()=>{if(confirm('確定刪除？')){ST.deleteMachine(m.id);reload();}}} pending/>)}
+          </div>
+        </div>
+      )}
+      {filtered.filter(m=>!m.pending).length===0&&filtered.filter(m=>m.pending).length===0&&<div className="text-center py-12 text-gray-600"><p className="text-3xl mb-2">🏋️</p><p className="text-sm">沒有符合的機器</p></div>}
+      {showAdd && <AddMachineModal onClose={()=>setShowAdd(false)} onAdded={()=>{reload();setShowAdd(false);}}/>}
+    </div>
+  );
+}
+
+// ============================================================
+// HISTORY TAB
+// ============================================================
+function HistoryTab() {
+  const [machines, setMachines] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [bodyFilter, setBodyFilter] = useState('all');
+
+  useEffect(()=>{
+    const ms = ST.getMachines();
+    setMachines(ms);
+    if(ms.length) setSelectedId(ms[0].id);
+  },[]);
+
+  const confirmed = machines.filter(m=>!m.pending);
+  const pending = machines.filter(m=>m.pending);
+  const filtered = confirmed.filter(m=>bodyFilter==='all'||m.bodyPart===bodyFilter);
+  const sel = machines.find(m=>m.id===selectedId);
+  const allSess = selectedId ? ST.getAllMachineSessions(selectedId) : [];
+
+  const chartData = allSess.map(s=>{
+    const maxW = Math.max(...s.sets.map(x=>x.weight||0));
+    return { label:s.date.slice(5), value:maxW };
+  });
+
+  const isStagnant = allSess.length>=2 && (() => {
+    const last = allSess[allSess.length-1];
+    const prev = allSess[allSess.length-2];
+    const days = (new Date(last.date)-new Date(prev.date))/(1000*60*60*24);
+    return days>14 && Math.max(...last.sets.map(s=>s.weight||0)) <= Math.max(...prev.sets.map(s=>s.weight||0));
+  })();
+
+  return (
+    <div className="p-4 space-y-4">
+      <BodyPartFilter value={bodyFilter} onChange={setBodyFilter} machines={confirmed}/>
+      {/* Confirmed machines */}
+      <div className="flex gap-2 flex-wrap">
+        {filtered.map(m=>{
+          const ss = ST.getAllMachineSessions(m.id);
+          if(!ss.length) return null;
+          return (
+            <button key={m.id} onClick={()=>setSelectedId(m.id)} className={`px-3 py-2 rounded-xl text-sm font-medium text-left ${selectedId===m.id?'bg-orange-500 text-white':'bg-gray-800 border border-gray-700 text-gray-200'}`}>
+              {m.chineseName&&<span className={`block text-xs ${selectedId===m.id?'text-orange-100/70':'text-orange-400/70'} leading-tight`}>{m.chineseName}</span>}
+              <span className="leading-tight">{m.name}</span>
+              <span className="text-xs opacity-50 ml-1">{ss.length}次</span>
+            </button>
+          );
+        })}
+        {filtered.every(m=>!ST.getAllMachineSessions(m.id).length)&&<p className="text-sm text-gray-500">尚無已確認機器的訓練紀錄</p>}
+      </div>
+      {/* Pending machines */}
+      {pending.filter(m=>ST.getAllMachineSessions(m.id).length>0).length>0&&(
+        <div>
+          <p className="text-xs text-yellow-600 mb-1.5">⚠ 待確認機器歷史（6/11）—不與其他機器交叉比較</p>
+          <div className="flex gap-2 flex-wrap">
+            {pending.filter(m=>ST.getAllMachineSessions(m.id).length>0).map(m=>(
+              <button key={m.id} onClick={()=>setSelectedId(m.id)} className={`px-3 py-2 rounded-xl text-sm font-medium border border-dashed ${selectedId===m.id?'bg-yellow-700 text-white border-yellow-500':'bg-gray-800 text-yellow-500 border-yellow-800'}`}>
+                {m.name} <span className="opacity-60">{ST.getAllMachineSessions(m.id).length}次</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sel && allSess.length>0 && (
+        <>
+          {isStagnant && <div className="bg-yellow-900/30 border border-yellow-700/50 rounded-xl p-3 text-sm text-yellow-300">⚠️ 超過 2 週沒有進步，考慮調整訓練方式</div>}
+          {chartData.length>1 && (
+            <div className="card rounded-2xl p-4">
+              <div className="mb-3">
+                {sel.chineseName&&<p className="text-xs text-orange-400/80">{sel.chineseName}</p>}
+                <p className="text-sm font-semibold text-white">{sel.name} · 最大重量趨勢</p>
+              </div>
+              <LineChart data={chartData}/>
+            </div>
+          )}
+          <div className="space-y-2">
+            <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">歷史紀錄</p>
+            {[...allSess].reverse().map((s,i)=>{
+              const prevSess = allSess[allSess.length-2-i];
+              const curMax = Math.max(...s.sets.map(x=>x.weight||0));
+              const prevMax = prevSess ? Math.max(...prevSess.sets.map(x=>x.weight||0)) : null;
+              const diff = prevMax!==null ? curMax-prevMax : null;
+              return (
+                <div key={s.date} className="card rounded-xl p-3">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-sm font-semibold text-white">{s.date}</span>
+                    {diff!==null ? (
+                      diff>0 ? <span className="text-xs text-green-400">↑ +{diff.toFixed(1)}kg</span>
+                      : diff<0 ? <span className="text-xs text-red-400">↓ {diff.toFixed(1)}kg</span>
+                      : <span className="text-xs text-gray-400">— 持平</span>
+                    ) : <span className="text-xs text-blue-400">初次</span>}
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    {s.sets.map((set,idx)=>(
+                      <span key={idx} className="text-xs text-gray-400 bg-gray-700 px-2 py-1 rounded-lg">
+                        {fmtSet(set.weight,set.reps)}{set.feedback&&<span className="text-orange-400"> ·{set.feedback}</span>}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {allSess.length===0 && sel && <div className="text-center py-8 text-gray-600 text-sm">尚無 {sel.name} 的訓練紀錄</div>}
+    </div>
+  );
+}
+
+// ============================================================
+// WEEKLY TAB
+// ============================================================
+function WeeklyTab() {
+  const [weekData, setWeekData] = useState(null);
+  const [report, setReport] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  function buildData() {
+    const now = new Date();
+    const wAgo = new Date(now); wAgo.setDate(wAgo.getDate()-7);
+    const wAgoStr = wAgo.toISOString().slice(0,10);
+    const machines = ST.getMachines();
+    const ss = ST.getSessions().filter(s=>s.date>=wAgoStr);
+    const counts = {};
+    ss.forEach(session=>{
+      session.sets.forEach(set=>{
+        const m = machines.find(x=>x.id===set.machineId);
+        const p = m?.bodyPart||'core';
+        counts[p] = (counts[p]||0)+1;
+      });
+    });
+    const chartData = Object.entries(counts).map(([p,v])=>({ label:BODY_PARTS[p]||p, value:v, color:BODY_PART_COLORS[p]||'#f97316' })).sort((a,b)=>b.value-a.value);
+    setWeekData({ sessions:ss, machines, chartData, totalSets:ss.reduce((a,s)=>a+s.sets.length,0), totalDays:ss.length, uniqueMachines: new Set(ss.flatMap(s=>s.sets.map(x=>x.machineId))).size });
+  }
+
+  useEffect(buildData,[]);
+
+  async function generateReport() {
+    if(!weekData) return;
+    setLoading(true); setError('');
+    try {
+      const d = await callWeekly({ sessions:weekData.sessions, machines:weekData.machines });
+      if(d.report) setReport(d.report);
+      else setError(d.error||'週報產生失敗');
+    } catch(e) { setError('失敗：'+e.message); }
+    setLoading(false);
+  }
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="flex items-center justify-between">
+        <div><p className="text-xs text-gray-500">最近 7 天</p><p className="font-semibold text-white">訓練統計</p></div>
+        <button onClick={buildData} className="text-gray-400 hover:text-white p-2"><Icons.Refresh size={18}/></button>
+      </div>
+      {weekData && (
+        <>
+          <div className="grid grid-cols-3 gap-3">
+            {[['訓練天數',weekData.totalDays,'天','card-blue','text-blue-300'],['總組數',weekData.totalSets,'組','card-orange','text-orange-300'],['使用機器',weekData.uniqueMachines,'台','card-green','text-green-300']].map(([l,v,u,cardCls,textCls])=>(
+              <div key={l} className={`${cardCls} rounded-xl p-3 text-center`}>
+                <p className={`text-2xl font-bold ${textCls}`}>{v}</p>
+                <p className="text-xs text-gray-400 mt-0.5">{u} {l}</p>
+              </div>
+            ))}
+          </div>
+          {weekData.chartData.length>0 && (
+            <div className="card rounded-2xl p-4">
+              <p className="text-sm font-semibold text-white mb-3">部位訓練量（組數）</p>
+              <BarChart data={weekData.chartData}/>
+            </div>
+          )}
+          <div className="space-y-2">
+            <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">訓練日誌</p>
+            {[...weekData.sessions].reverse().map(session=>{
+              const byMId = {};
+              session.sets.forEach(s=>{ if(!byMId[s.machineId])byMId[s.machineId]=[]; byMId[s.machineId].push(s); });
+              return (
+                <div key={session.date} className="card rounded-xl p-3">
+                  <p className="text-sm font-semibold text-white mb-2">{session.date}</p>
+                  <div className="space-y-1.5">
+                    {Object.entries(byMId).map(([mid,sets])=>{
+                      const mc = weekData.machines.find(x=>x.id===mid);
+                      return (
+                        <div key={mid} className="flex items-start gap-2">
+                          <div className="shrink-0 pt-0.5 min-w-[4.5rem]">
+                            {mc?.chineseName && <p className="text-xs text-orange-400/80 leading-tight">{mc.chineseName}</p>}
+                            <p className="text-xs text-gray-500 leading-tight">{sets[0]?.machineName||mid}</p>
+                          </div>
+                          <div className="flex gap-1 flex-wrap">
+                            {sets.map((s,i)=><span key={i} className="text-xs text-gray-300 bg-gray-700/60 px-1.5 py-0.5 rounded">{fmtSet(s.weight,s.reps)}</span>)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="card-orange rounded-2xl p-4 glow-orange">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <p className="text-sm font-bold text-orange-300">🤖 AI 週報</p>
+                <p className="text-xs text-orange-400/60">由 Claude 分析本週訓練</p>
+              </div>
+              <button onClick={generateReport} disabled={loading} className="text-xs bg-orange-500 hover:bg-orange-400 disabled:opacity-50 text-white px-4 py-2 rounded-xl font-medium flex items-center gap-1.5 shadow-lg">
+                {loading?<><Spinner size={12}/>分析中</>:'產生週報'}
+              </button>
+            </div>
+            {error && <p className="text-sm text-red-400">{error}</p>}
+            {report && <p className="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">{report}</p>}
+            {!report&&!loading&&!error && <p className="text-sm text-orange-400/40">點右上角按鈕讓 Claude 分析</p>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// SETTINGS MODAL
+// ============================================================
+const BG_PRESETS = [
+  { label:'深夜黑',  value:'#0d1117' },
+  { label:'天藍夜',  value:'#071828' },
+  { label:'晴空藍',  value:'#0c1f30' },
+  { label:'霧粉',    value:'#1e0f18' },
+  { label:'玫瑰紫',  value:'#180f1e' },
+  { label:'薄荷',    value:'#0a1a14' },
+];
+
+function applyBg(color) {
+  document.body.style.backgroundColor = color;
+}
+
+function SettingsModal({ onClose }) {
+  const [s, setS] = useState(ST.getSettings());
+  function save() {
+    ST.saveSettings(s);
+    applyBg(s.bgColor || '#0d1117');
+    onClose();
+  }
+  return (
+    <div className="fixed inset-0 bg-black/70 z-50 flex items-end" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="bg-gray-800 w-full max-w-md mx-auto rounded-t-2xl p-5">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-lg font-bold text-white">設定</h2>
+          <button onClick={onClose} className="text-gray-400"><Icons.X size={22}/></button>
+        </div>
+        <div className="space-y-4">
+          <div>
+            <p className="text-xs text-gray-400 mb-1">Anthropic API Key <span className="text-orange-400">（AI 功能必填）</span></p>
+            <input type="password" value={s.anthropicKey||''} onChange={e=>setS({...s,anthropicKey:e.target.value})} placeholder="sk-ant-..." className="w-full bg-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"/>
+            <p className="text-xs text-gray-600 mt-1">直接從瀏覽器呼叫 Claude，無需部署。Key 只存在本機 localStorage。</p>
+          </div>
+          <div className="border-t border-gray-700 pt-4">
+            <p className="text-xs text-gray-400 mb-2">背景顏色</p>
+            <div className="flex gap-2 flex-wrap mb-1">
+              {BG_PRESETS.map(p=>(
+                <button key={p.value} onClick={()=>setS({...s,bgColor:p.value})}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-all ${s.bgColor===p.value||(!s.bgColor&&p.value==='#0d1117')?'border-orange-400 text-orange-300':'border-gray-600 text-gray-400'}`}>
+                  <span className="w-3 h-3 rounded-full inline-block shrink-0" style={{backgroundColor:p.value, border:'1px solid rgba(255,255,255,0.2)'}}/>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-gray-700 pt-4">
+            <p className="text-xs text-gray-500 mb-3">Notion 同步（可選，需部署到 Vercel）</p>
+            <div className="space-y-3">
+              <div>
+                <p className="text-xs text-gray-400 mb-1">Notion Integration Token</p>
+                <input type="password" value={s.notionToken||''} onChange={e=>setS({...s,notionToken:e.target.value})} placeholder="secret_..." className="w-full bg-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"/>
+              </div>
+              <div>
+                <p className="text-xs text-gray-400 mb-1">Notion Database ID</p>
+                <input type="text" value={s.notionDbId||''} onChange={e=>setS({...s,notionDbId:e.target.value})} placeholder="32-char hex ID" className="w-full bg-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"/>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button onClick={save} className="w-full mt-5 bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl">儲存</button>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// APP
+// ============================================================
+ST.init();
+applyBg(ST.getSettings().bgColor || '#0d1117');
+
+const TABS = [
+  { id:'today', label:'今日', Icon: Icons.Dumbbell },
+  { id:'machines', label:'機器庫', Icon: Icons.Database },
+  { id:'history', label:'進步', Icon: Icons.TrendingUp },
+  { id:'weekly', label:'週報', Icon: Icons.BarChart },
+];
+
+function App() {
+  const [tab, setTab] = useState('today');
+  const [showSettings, setShowSettings] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-gray-900 flex flex-col max-w-md mx-auto relative">
+      <header className="flex items-center justify-between px-4 py-3.5 header-bg sticky top-0 z-30">
+        <h1 className="text-lg font-bold text-white tracking-tight">💪 <span className="text-orange-400">健身</span>紀錄</h1>
+        <button onClick={()=>setShowSettings(true)} className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700">
+          <Icons.Settings size={20}/>
+        </button>
+      </header>
+      <main className="flex-1 overflow-y-auto" style={{paddingBottom:'72px'}}>
+        {tab==='today' && <TodayTab/>}
+        {tab==='machines' && <MachineDBTab/>}
+        {tab==='history' && <HistoryTab/>}
+        {tab==='weekly' && <WeeklyTab/>}
+      </main>
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-gray-800 border-t border-gray-700 flex z-30">
+        {TABS.map(({id,label,Icon})=>(
+          <button key={id} onClick={()=>setTab(id)} className={`flex-1 flex flex-col items-center py-3 gap-1 transition-colors ${tab===id?'text-orange-400':'text-gray-500'}`}>
+            <Icon size={22}/>
+            <span className="text-xs font-medium">{label}</span>
+          </button>
+        ))}
+      </nav>
+      {showSettings && <SettingsModal onClose={()=>setShowSettings(false)}/>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
